@@ -683,7 +683,9 @@ not measured end-to-end latency.
   pipeline latency, without reconnecting.
 - **Local fallback.** Before signing in, and with backends that do not share it,
   `PixelviewReceive/BufferMs` (default and minimum 100 ms, persisted) applies to the next
-  connection and the link edits that value. The server value is never written to it.
+  connection and the link edits that value. The server value is never written to it. A value
+  changed there before receiving starts is sent to a sharing server once it has signed the receiver
+  in (as if it had been set while receiving), so it is not silently replaced by the server's.
 - **Buffer dialog.** It opens at the value this Desktop uses, so a server buffer that is off or
   below 100 ms reads 100, and it accepts 100-2000 ms; OK without a change sends nothing. Lower
   server values and off are set from Pixelview admin.
@@ -696,7 +698,11 @@ not measured end-to-end latency.
   app and retuned it live (sink latency 160 → 460 ms, still Receiving, engine
   `min_delay_ms` 400); the app's Buffer dialog set 250 ms, which the backend stored, pushed to the
   admin socket and the engine, and the app applied on the echo; admin 0 showed
-  **Buffer: Off · 100 ms**. **Not run:** the admin UI itself (pxlview/pixelview-admin#185 is
+  **Buffer: Off · 100 ms**. Rerun 2026-12-03 in the app: 200 ms set in the dialog before Start
+  receiving was sent to the server on sign-in (server, engine `min_delay_ms` and receiver all at
+  200, kept across Stop/Start); 300 while receiving was stored; with admin 0 the dialog opened at
+  100 and OK sent nothing (server stayed 0); admin 50 showed **Buffer: 100 ms · server 50 ms**.
+  **Not run:** the admin UI itself (pxlview/pixelview-admin#185 is
   covered by its browser test), audio/video sync measured after a retune, and production.
 
 ### Canvas precision

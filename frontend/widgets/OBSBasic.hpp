@@ -355,6 +355,7 @@ private:
 	QPushButton *pixelviewReceiveButton = nullptr;
 	QToolButton *pixelviewReceiveBuffer = nullptr;
 	int pixelviewReceiveBufferMs = 100; // Local setting, used when the server does not share its buffer.
+	int pixelviewReceivePendingBufferMs = -1; // Set before receiving; sent to a sharing server once signed in.
 	static constexpr int PixelviewReceiveDefaultBufferMs = 100; // Local default, and the floor under the server's playback buffer.
 	int PixelviewReceiveBufferMs() const;
 	void RefreshPixelviewReceiveBuffer();
