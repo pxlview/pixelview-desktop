@@ -358,6 +358,8 @@ private:
 	int pixelviewReceivePendingBufferMs = -1; // Set before receiving; sent to a sharing server once signed in.
 	static constexpr int PixelviewReceiveDefaultBufferMs = 100; // Local default, and the floor under the server's playback buffer.
 	int PixelviewReceiveBufferMs() const;
+	int pixelviewReceiveLastServerBufferMs = -1; // Last server value seen (persisted); -1 when none.
+	int PixelviewReceiveServerBufferMs() const;
 	void RefreshPixelviewReceiveBuffer();
 	QLabel *pixelviewReceiveStatus = nullptr;
 	QLabel *pixelviewReceiveStorageStatus = nullptr;
