@@ -102,6 +102,9 @@ class ReceiveUI(unittest.TestCase):
         self.assertIn('current, PixelviewReceiveDefaultBufferMs, pixelview::PixelviewReceiver::MaxPlayoutDelay, 10, &accepted)', init)
         self.assertIn('if (!accepted || value == current) return;', init)
         self.assertNotIn('0 turns it off', init)
+        # A value chosen before signing in is sent to a sharing server at Ready.
+        self.assertIn('pixelviewReceivePendingBufferMs = value;', init)
+        self.assertIn('pixelviewReceiver->setPlayoutDelay(pending)', init)
         self.assertIn('pixelviewReceiver->setPlayoutDelay(value)', init)
         self.assertIn('"set_latency"', init)
         self.assertNotIn('Buffer: %1 ms…', init)

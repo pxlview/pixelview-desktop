@@ -341,7 +341,8 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 			shared ? QStringLiteral("This is the server's playback buffer, shared with Pixelview admin. "
 						"Changing it applies to every viewer of this server.\n\n"
 						"Pixelview Desktop never buffers less than %1 ms.\n\nPlayback buffer (milliseconds):").arg(PixelviewReceiveDefaultBufferMs) :
-				 QStringLiteral("Keep this at 100 ms normally. If you see glitches, try increasing it.\n\nJitter buffer (milliseconds):"),
+				 QStringLiteral("Keep this at 100 ms normally. If you see glitches, try increasing it.\n\n"
+						"On a server that shares its playback buffer, a changed value becomes the server's buffer when receiving starts.\n\nJitter buffer (milliseconds):"),
 			current, PixelviewReceiveDefaultBufferMs, pixelview::PixelviewReceiver::MaxPlayoutDelay, 10, &accepted);
 		if (!accepted || value == current) return;
 		if (shared) {
@@ -353,6 +354,7 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 			return;
 		}
 		pixelviewReceiveBufferMs = value;
+		pixelviewReceivePendingBufferMs = value;
 		RefreshPixelviewReceiveBuffer();
 		auto *config = App()->GetUserConfig();
 		config_set_int(config, "PixelviewReceive", "BufferMs", value);
@@ -404,6 +406,14 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 		blog(LOG_INFO, "[pixelview-receive] receiver %s: %s", states[(int)pixelviewReceiver->state()],
 		     pixelviewReceiver->status().toUtf8().constData());
 		if (isClosing() || pixelviewShutdownPending) return;
+		// A buffer chosen before receiving started becomes the server's once a
+		// sharing server has signed us in, as if it had been set while receiving.
+		if (pixelviewReceiver->state() == pixelview::PixelviewReceiver::State::Ready && pixelviewReceivePendingBufferMs >= 0) {
+			const int pending = pixelviewReceivePendingBufferMs;
+			pixelviewReceivePendingBufferMs = -1;
+			if (pixelviewReceiver->playoutDelay() >= 0 && pending != PixelviewReceiveBufferMs() && pixelviewReceiver->setPlayoutDelay(pending))
+				blog(LOG_INFO, "[pixelview-receive] asked the server to set its playback buffer to %d ms (chosen before receiving)", pending);
+		}
 		RefreshPixelviewReceiveBuffer();
 		// The stopped session's late Idle must not cancel a pending reconnect.
 		if (pixelviewReceiveRetryTimer && pixelviewReceiveRetryTimer->isActive()) return;
