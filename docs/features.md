@@ -674,10 +674,11 @@ not measured end-to-end latency.
   never less than 100 ms: off and values below 100 ms leave the GStreamer jitter buffer too little
   time for reordering and retransmission, so the Desktop stays at 100 ms (browser viewers still get
   the server value). The link reads **Buffer: N ms**, **Buffer: Off · 100 ms** or
-  **Buffer: 100 ms · server N ms**. The link stays editable while receiving; a change is sent as
-  `SET_PLAYOUT_DELAY` on the viewer socket and only applied when the backend answers with the
-  stored value, so admin, the engine, this receiver and any other Desktop receiver on the server
-  agree. Backend protocol: `docs/playback-buffer.md` in the backend repository.
+  **Buffer: 100 ms · server N ms**. While receiving the link is greyed out (read-only; the tooltip
+  says to stop receiving or use Pixelview admin) and admin changes still apply live. A value set
+  before Start receiving is sent as `SET_PLAYOUT_DELAY` on the viewer socket once signed in and only
+  applied when the backend answers with the stored value, so admin, the engine, this receiver and
+  any other Desktop receiver on the server agree. Backend protocol: `docs/playback-buffer.md` in the backend repository.
 - **Live retune.** A change during a receive goes to the source's `set_latency` proc. The WHEP
   worker sets webrtcbin's `latency` (passed on to both jitterbuffers) and recalculates the
   pipeline latency, without reconnecting.
@@ -686,6 +687,9 @@ not measured end-to-end latency.
   connection and the link edits that value. The server value is never written to it. A value
   changed there before receiving starts is sent to a sharing server once it has signed the receiver
   in (as if it had been set while receiving), so it is not silently replaced by the server's.
+  Once a server has shared its value, the last one seen is kept (`PixelviewReceive/ServerBufferMs`)
+  and shown while not receiving, so the link and the dialog read the server's buffer, not the
+  local fallback.
 - **Buffer dialog.** It opens at the value this Desktop uses, so a server buffer that is off or
   below 100 ms reads 100, and it accepts 100-2000 ms; OK without a change sends nothing. Lower
   server values and off are set from Pixelview admin.
@@ -700,8 +704,10 @@ not measured end-to-end latency.
   admin socket and the engine, and the app applied on the echo; admin 0 showed
   **Buffer: Off · 100 ms**. Rerun 2026-12-03 in the app: 200 ms set in the dialog before Start
   receiving was sent to the server on sign-in (server, engine `min_delay_ms` and receiver all at
-  200, kept across Stop/Start); 300 while receiving was stored; with admin 0 the dialog opened at
-  100 and OK sent nothing (server stayed 0); admin 50 showed **Buffer: 100 ms · server 50 ms**.
+  200, kept across Stop/Start); 300 while receiving was stored (the link is read-only while receiving since 2026-12-03); with admin 0 the dialog opened at
+  100 and OK sent nothing (server stayed 0); admin 50 showed **Buffer: 100 ms · server 50 ms**. Later the same day: the link greys out while receiving (clicks open nothing, admin 400 still
+  applied live), shows the server's last value after Stop (400, not the local 150), and 250 set
+  while stopped reached the server on the next Start.
   **Not run:** the admin UI itself (pxlview/pixelview-admin#185 is
   covered by its browser test), audio/video sync measured after a retune, and production.
 

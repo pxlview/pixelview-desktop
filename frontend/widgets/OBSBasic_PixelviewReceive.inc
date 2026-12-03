@@ -153,6 +153,8 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 	auto *config = App()->GetUserConfig();
 	config_set_default_int(config, "PixelviewReceive", "BufferMs", PixelviewReceiveDefaultBufferMs);
 	pixelviewReceiveBufferMs = qBound(PixelviewReceiveDefaultBufferMs, (int)config_get_int(config, "PixelviewReceive", "BufferMs"), 2000);
+	config_set_default_int(config, "PixelviewReceive", "ServerBufferMs", -1);
+	pixelviewReceiveLastServerBufferMs = qBound(-1, (int)config_get_int(config, "PixelviewReceive", "ServerBufferMs"), 2000);
 	// Last DeckLink output rate; unset follows the sender rate until an output mode is started.
 	const uint64_t savedFPSNum = config_get_uint(config, "PixelviewReceive", "FPSNum");
 	const uint64_t savedFPSDen = config_get_uint(config, "PixelviewReceive", "FPSDen");
@@ -328,11 +330,13 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 	pixelviewReceiveBuffer = new QToolButton(connection);
 	pixelviewReceiveBuffer->setObjectName(QStringLiteral("pixelviewReceiveBuffer"));
 	pixelviewReceiveBuffer->setAutoRaise(true);
-	pixelviewReceiveBuffer->setStyleSheet(QStringLiteral("QToolButton { border: none; background: transparent; color: white; font-size: 11px; padding: 0; text-decoration: underline; }"));
+	pixelviewReceiveBuffer->setStyleSheet(QStringLiteral("QToolButton { border: none; background: transparent; color: white; font-size: 11px; padding: 0; text-decoration: underline; }"
+		"QToolButton:disabled { color: #8b8b93; text-decoration: none; }"));
 	connect(pixelviewReceiveBuffer, &QToolButton::clicked, this, [this] {
-		// While signed in to a server that shares its playback buffer, this is
-		// that setting: the backend stores it and tells admin and the engine.
-		const bool shared = pixelviewReceiver && pixelviewReceiver->playoutDelay() >= 0;
+		// On a server that shares its playback buffer this is that setting (the
+		// last value seen while not receiving): the backend stores it and tells
+		// admin and the engine.
+		const bool shared = PixelviewReceiveServerBufferMs() >= 0;
 		// Opens at what this Desktop uses (never below its 100 ms minimum), so a
 		// server that is off or lower reads 100, and OK without a change sends nothing.
 		const int current = PixelviewReceiveBufferMs();
@@ -340,14 +344,14 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 		const int value = QInputDialog::getInt(this, QStringLiteral("Receive buffer"),
 			shared ? QStringLiteral("This is the server's playback buffer, shared with Pixelview admin. "
 						"Changing it applies to every viewer of this server.\n\n"
-						"Pixelview Desktop never buffers less than %1 ms.\n\nPlayback buffer (milliseconds):").arg(PixelviewReceiveDefaultBufferMs) :
+						"Pixelview Desktop never buffers less than %1 ms. A change is sent when receiving starts.\n\nPlayback buffer (milliseconds):").arg(PixelviewReceiveDefaultBufferMs) :
 				 QStringLiteral("Keep this at 100 ms normally. If you see glitches, try increasing it.\n\n"
 						"On a server that shares its playback buffer, a changed value becomes the server's buffer when receiving starts.\n\nJitter buffer (milliseconds):"),
 			current, PixelviewReceiveDefaultBufferMs, pixelview::PixelviewReceiver::MaxPlayoutDelay, 10, &accepted);
 		if (!accepted || value == current) return;
-		if (shared) {
+		if (shared && pixelviewReceiver && pixelviewReceiver->playoutDelay() >= 0) {
 			// Applied when the backend confirms with the stored value (onPlayoutDelay).
-			if (pixelviewReceiver && pixelviewReceiver->setPlayoutDelay(value))
+			if (pixelviewReceiver->setPlayoutDelay(value))
 				blog(LOG_INFO, "[pixelview-receive] asked the server to set its playback buffer to %d ms", value);
 			else
 				QMessageBox::warning(this, QStringLiteral("Receive buffer"), QStringLiteral("Not connected to the server. The playback buffer was not changed."));
@@ -371,6 +375,13 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 	pixelviewReceiver->onStopped = [this] { DisconnectPixelviewReceiveMedia(); };
 	pixelviewReceiver->onPlayoutDelay = [this](int ms) {
 		blog(LOG_INFO, "[pixelview-receive] server playback buffer %d ms", ms);
+		// Remembered so the link keeps showing the server's value after Stop.
+		if (ms != pixelviewReceiveLastServerBufferMs) {
+			pixelviewReceiveLastServerBufferMs = ms;
+			auto *config = App()->GetUserConfig();
+			config_set_int(config, "PixelviewReceive", "ServerBufferMs", ms);
+			config_save_safe(config, "tmp", nullptr);
+		}
 		if (isClosing() || pixelviewShutdownPending) return;
 		RefreshPixelviewReceiveBuffer(); RefreshPixelviewModes();
 		// A running receive retunes its jitter buffer in place; otherwise it
@@ -539,21 +550,33 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 // server's playback buffer, but never below the Desktop's 100 ms: off (0) and
 // smaller values leave too little time for reordering and retransmission.
 // Otherwise the local setting.
+// While not receiving, the last server value seen stands in for it, and a value
+// chosen in the dialog (sent once signed in) for both.
+int OBSBasic::PixelviewReceiveServerBufferMs() const
+{
+	const int live = pixelviewReceiver ? pixelviewReceiver->playoutDelay() : -1;
+	return live >= 0 ? live : pixelviewReceiveLastServerBufferMs;
+}
+
 int OBSBasic::PixelviewReceiveBufferMs() const
 {
-	const int server = pixelviewReceiver ? pixelviewReceiver->playoutDelay() : -1;
+	const bool live = pixelviewReceiver && pixelviewReceiver->playoutDelay() >= 0;
+	if (!live && pixelviewReceivePendingBufferMs >= 0) return pixelviewReceivePendingBufferMs;
+	const int server = PixelviewReceiveServerBufferMs();
 	return server >= 0 ? std::max(server, PixelviewReceiveDefaultBufferMs) : pixelviewReceiveBufferMs;
 }
 
 void OBSBasic::RefreshPixelviewReceiveBuffer()
 {
 	if (!pixelviewReceiveBuffer) return;
-	const int server = pixelviewReceiver ? pixelviewReceiver->playoutDelay() : -1;
+	const bool live = pixelviewReceiver && pixelviewReceiver->playoutDelay() >= 0;
+	const int server = !live && pixelviewReceivePendingBufferMs >= 0 ? -1 : PixelviewReceiveServerBufferMs();
 	// Say when the Desktop's floor applies instead of the server's value.
 	pixelviewReceiveBuffer->setText(server == 0 ? QStringLiteral("Buffer: Off · %1 ms").arg(PixelviewReceiveDefaultBufferMs) :
 		server > 0 && server < PixelviewReceiveDefaultBufferMs ?
 		QStringLiteral("Buffer: %1 ms · server %2 ms").arg(PixelviewReceiveDefaultBufferMs).arg(server) :
 		QStringLiteral("Buffer: %1 ms").arg(PixelviewReceiveBufferMs()));
+	if (!pixelviewReceiveBuffer->isEnabled()) return; // RefreshPixelviewModes owns the receiving tooltip.
 	pixelviewReceiveBuffer->setToolTip(server >= 0 ?
 		QStringLiteral("The server's playback buffer, shared with Pixelview admin. Changing it here changes it for the whole server.") :
 		QStringLiteral("WebRTC jitter buffer. While receiving, it follows the server's playback buffer from Pixelview admin."));
@@ -911,9 +934,11 @@ void OBSBasic::RefreshPixelviewModes()
 	pixelviewReceiveId->setEnabled(!busy);
 	pixelviewReceivePassword->setEnabled(!busy);
 	pixelviewReceiveName->setEnabled(!busy);
-	// The server's shared buffer stays editable while receiving.
-	pixelviewReceiveBuffer->setEnabled(!busy || (!isClosing() && !pixelviewShutdownPending && pixelviewReceiver &&
-		pixelviewReceiver->state() == pixelview::PixelviewReceiver::State::Ready && pixelviewReceiver->playoutDelay() >= 0));
+	// Read-only (greyed) while receiving: set it before Start receiving, or in
+	// Pixelview admin, whose changes still apply live.
+	pixelviewReceiveBuffer->setEnabled(!busy);
+	if (busy) pixelviewReceiveBuffer->setToolTip(QStringLiteral("Stop receiving to change the buffer here, or change it in Pixelview admin."));
+	else RefreshPixelviewReceiveBuffer();
 	pixelviewReceiveHdrBox->setEnabled(!busy);
 	pixelviewReceiveHdrTransfer->setEnabled(!busy && pixelviewReceiveHdrBox->isChecked());
 	pixelviewReceiveHdrNitsBox->setEnabled(!busy && pixelviewReceiveHdrBox->isChecked());

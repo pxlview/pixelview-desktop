@@ -96,6 +96,9 @@ class ReceiveUI(unittest.TestCase):
         self.assertIn('int OBSBasic::PixelviewReceiveBufferMs() const', text)
         # The server value never takes the Desktop below its 100 ms floor.
         self.assertIn('server >= 0 ? std::max(server, PixelviewReceiveDefaultBufferMs) : pixelviewReceiveBufferMs', text)
+        # After Stop the link keeps the last server value (persisted), not the local fallback.
+        self.assertIn('return live >= 0 ? live : pixelviewReceiveLastServerBufferMs;', text)
+        self.assertIn('config_set_int(config, "PixelviewReceive", "ServerBufferMs", ms);', init)
         self.assertIn('QStringLiteral("Buffer: %1 ms · server %2 ms").arg(PixelviewReceiveDefaultBufferMs).arg(server)', buffer)
         self.assertIn('Pixelview Desktop never buffers less than %1 ms', init)
         # The dialog opens at the value in use and cannot go below the minimum.
@@ -105,6 +108,9 @@ class ReceiveUI(unittest.TestCase):
         # A value chosen before signing in is sent to a sharing server at Ready.
         self.assertIn('pixelviewReceivePendingBufferMs = value;', init)
         self.assertIn('pixelviewReceiver->setPlayoutDelay(pending)', init)
+        # Greyed out (read-only) while receiving.
+        self.assertIn('pixelviewReceiveBuffer->setEnabled(!busy);', text)
+        self.assertIn('QToolButton:disabled { color: #8b8b93; text-decoration: none; }', init)
         self.assertIn('pixelviewReceiver->setPlayoutDelay(value)', init)
         self.assertIn('"set_latency"', init)
         self.assertNotIn('Buffer: %1 ms…', init)
@@ -203,6 +209,7 @@ bool pixelviewReceiving=false, pixelviewReceiveIntent=false;
 bool PixelviewModeBusy() const { return busy; }
 bool isClosing() const { return closing; }
 bool pixelviewShutdownPending=false;
+int bufferRefreshes=0; void RefreshPixelviewReceiveBuffer() { ++bufferRefreshes; }
 void RefreshPixelviewModes() { BODY }
 };
 int main(int argc,char **argv) { QApplication app(argc,argv); OBSBasic w;
@@ -214,16 +221,15 @@ w.busy=true; w.pixelviewReceiveIntent=true; w.RefreshPixelviewModes();
 assert(!w.tabs.isEnabled() && !w.id.isEnabled() && !w.password.isEnabled() && !w.name.isEnabled());
 assert(!w.hdr.isEnabled() && !w.transfer.isEnabled() && !w.nits.isEnabled()); // HDR is fixed per connection.
 assert(w.start.isEnabled() && w.start.text()=="Stop receiving");
-// The buffer is locked while receiving unless it is the server's shared playback buffer.
-assert(!w.buffer.isEnabled());
-w.pixelviewReceiver->delay=0; w.RefreshPixelviewModes(); assert(!w.buffer.isEnabled()); // Not registered yet.
-w.pixelviewReceiver->current=pixelview::PixelviewReceiver::State::Ready; w.RefreshPixelviewModes(); assert(w.buffer.isEnabled());
-w.pixelviewReceiver->delay=-1; w.RefreshPixelviewModes(); assert(!w.buffer.isEnabled());
-w.pixelviewReceiver->delay=300; w.closing=true; w.RefreshPixelviewModes(); assert(!w.buffer.isEnabled());
-w.closing=false; w.pixelviewReceiver->delay=-1; w.pixelviewReceiver->current=pixelview::PixelviewReceiver::State::Idle;
+// The buffer is greyed out (read-only) for the whole receive, shared or not.
+assert(!w.buffer.isEnabled() && w.buffer.toolTip().contains("Stop receiving"));
+w.pixelviewReceiver->delay=0; w.pixelviewReceiver->current=pixelview::PixelviewReceiver::State::Ready;
+w.RefreshPixelviewModes(); assert(!w.buffer.isEnabled());
+w.pixelviewReceiver->delay=-1; w.pixelviewReceiver->current=pixelview::PixelviewReceiver::State::Idle;
 w.closing=true; w.RefreshPixelviewModes(); assert(!w.start.isEnabled());
 w.closing=false; w.busy=false; w.pixelviewReceiveIntent=false; w.RefreshPixelviewModes();
 assert(w.start.text()=="Start receiving" && w.id.isEnabled());
+assert(w.buffer.isEnabled() && w.bufferRefreshes > 0); // Editable again, normal tooltip restored.
 assert(w.hdr.isEnabled() && !w.transfer.isEnabled() && !w.nits.isEnabled()); // Transfer and nits only with HDR ticked.
 w.hdr.setChecked(true); w.RefreshPixelviewModes(); assert(w.transfer.isEnabled() && w.nits.isEnabled());
 assert(w.tabs.isTabEnabled(1));
