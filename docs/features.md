@@ -682,8 +682,11 @@ not measured end-to-end latency.
   worker sets webrtcbin's `latency` (passed on to both jitterbuffers) and recalculates the
   pipeline latency, without reconnecting.
 - **Local fallback.** Before signing in, and with backends that do not share it,
-  `PixelviewReceive/BufferMs` (default 100 ms, persisted) applies to the next connection and the
-  link edits that value. The server value is never written to it.
+  `PixelviewReceive/BufferMs` (default and minimum 100 ms, persisted) applies to the next
+  connection and the link edits that value. The server value is never written to it.
+- **Buffer dialog.** It opens at the value this Desktop uses, so a server buffer that is off or
+  below 100 ms reads 100, and it accepts 100-2000 ms; OK without a change sends nothing. Lower
+  server values and off are set from Pixelview admin.
 - **Verified (2026-10-12):** receiver protocol unit tests (`receiver_native.cpp`), UI contract
   (`test_receive_ui.py`), and the WHEP loopback matrix, where every playing case retunes 50 → 300 ms
   live (sink latency 103 → 353 ms, frames keep flowing).

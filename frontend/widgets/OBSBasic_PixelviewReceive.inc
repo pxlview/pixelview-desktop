@@ -152,7 +152,7 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 	pixelviewReceiveName->setObjectName(QStringLiteral("pixelviewReceiveName"));
 	auto *config = App()->GetUserConfig();
 	config_set_default_int(config, "PixelviewReceive", "BufferMs", PixelviewReceiveDefaultBufferMs);
-	pixelviewReceiveBufferMs = qBound(0, (int)config_get_int(config, "PixelviewReceive", "BufferMs"), 2000);
+	pixelviewReceiveBufferMs = qBound(PixelviewReceiveDefaultBufferMs, (int)config_get_int(config, "PixelviewReceive", "BufferMs"), 2000);
 	// Last DeckLink output rate; unset follows the sender rate until an output mode is started.
 	const uint64_t savedFPSNum = config_get_uint(config, "PixelviewReceive", "FPSNum");
 	const uint64_t savedFPSDen = config_get_uint(config, "PixelviewReceive", "FPSDen");
@@ -333,14 +333,17 @@ void OBSBasic::InitPixelviewReceive(QWidget *sidebar)
 		// While signed in to a server that shares its playback buffer, this is
 		// that setting: the backend stores it and tells admin and the engine.
 		const bool shared = pixelviewReceiver && pixelviewReceiver->playoutDelay() >= 0;
+		// Opens at what this Desktop uses (never below its 100 ms minimum), so a
+		// server that is off or lower reads 100, and OK without a change sends nothing.
+		const int current = PixelviewReceiveBufferMs();
 		bool accepted = false;
 		const int value = QInputDialog::getInt(this, QStringLiteral("Receive buffer"),
 			shared ? QStringLiteral("This is the server's playback buffer, shared with Pixelview admin. "
 						"Changing it applies to every viewer of this server.\n\n"
-						"0 turns it off. Pixelview Desktop never buffers less than %1 ms, so below that it uses %1 ms.\n\nPlayback buffer (milliseconds):").arg(PixelviewReceiveDefaultBufferMs) :
+						"Pixelview Desktop never buffers less than %1 ms.\n\nPlayback buffer (milliseconds):").arg(PixelviewReceiveDefaultBufferMs) :
 				 QStringLiteral("Keep this at 100 ms normally. If you see glitches, try increasing it.\n\nJitter buffer (milliseconds):"),
-			shared ? pixelviewReceiver->playoutDelay() : pixelviewReceiveBufferMs, 0, pixelview::PixelviewReceiver::MaxPlayoutDelay, 10, &accepted);
-		if (!accepted) return;
+			current, PixelviewReceiveDefaultBufferMs, pixelview::PixelviewReceiver::MaxPlayoutDelay, 10, &accepted);
+		if (!accepted || value == current) return;
 		if (shared) {
 			// Applied when the backend confirms with the stored value (onPlayoutDelay).
 			if (pixelviewReceiver && pixelviewReceiver->setPlayoutDelay(value))
