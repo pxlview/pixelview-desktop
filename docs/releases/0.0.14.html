@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pixelview Desktop 0.0.14</title></head>
+<body>
+  <h1>Pixelview Desktop 0.0.14</h1>
+  <p>Fourteenth release, for the Mac.</p>
+  <ul>
+    <li>The session watermark is now drawn into the picture by Pixelview Desktop itself, so HEVC and H.264 streams reach viewers without being re-encoded by the server when the watermark is on.</li>
+    <li>The receive playback buffer is now shared with the server: set it in Pixelview admin or in Pixelview Desktop and every receiver on the server uses the same value. Pixelview Desktop never buffers less than 100 ms, and the buffer can't be changed from the Desktop while receiving.</li>
+    <li>Receiving stops trying to reconnect after 10 attempts without video instead of retrying forever.</li>
+  </ul>
+  <p>Pixelview Desktop is a modified distribution based on OBS Studio development snapshot <code>32.2.1-66-g6b3e55072</code> (commit <code>6b3e550729f125b6c5b3767df88c08f5aef9d264</code>). It is not an official OBS Project release.</p>
+  <p>Corresponding source: <a href="https://github.com/pxlview/pixelview-desktop/tree/v0.0.14">https://github.com/pxlview/pixelview-desktop/tree/v0.0.14</a></p>
+</body>
+</html>
